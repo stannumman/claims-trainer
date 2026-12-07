@@ -496,10 +496,11 @@
   <label class="rk" id="rptAttachRow"><input type="checkbox" id="rptAttach" checked> <span>Attach the question I am looking at</span></label>
   <textarea id="rptText" maxlength="1000" placeholder="What is wrong, or what would make it better? If you can, tell us the right answer and where you found it (a POMS section, for example)."></textarea>
   <input type="text" id="rptName" maxlength="40" placeholder="Your name (optional)" autocomplete="off">
+  <p class="mode-note" id="rptNote" style="margin-top:6px">After you press Send, a GitHub page opens with your report already filled in. Press its green button to submit it (a free GitHub account is needed). GitHub issues are public, so please leave out personal details.</p>
   <p id="rptMsg" style="color:var(--bad);margin-top:6px"></p>
   <div class="mbtns">
     <button class="next ghost" id="rptCancel" type="button" style="margin-top:0">Cancel</button>
-    <button class="next" id="rptSend" type="button" style="margin-top:0">Save report</button>
+    <button class="next" id="rptSend" type="button" style="margin-top:0">Send report</button>
   </div>
 </div>
 
@@ -2075,8 +2076,9 @@
   let caseLog = [];                                                      // one entry per answered or skipped case, for the printed score report
 
   /* ---------- version & hidden changelog ---------- */
-  const VERSION = "2.10.0", BUILD = "2026-12-07";
+  const VERSION = "2.10.1", BUILD = "2026-12-07";
   const CHANGELOG = [
+    ["2.10.1", "2026-12-07", ["Reports now reach the trainer's owner: pressing Send opens a pre-filled GitHub issue on the claims-trainer page (a free GitHub account is needed to submit it), and GitHub emails the owner. The report is also still saved in the sender's browser. An email address set in admin Reports takes priority"]],
     ["2.10.0", "2026-12-07", ["59 more cases added, again checked against SSA.gov and the POMS: work incentives (Trial Work Period, 36-month reinstatement period, 93 months of Medicare), continuing disability review schedules, survivor and child benefits (students, disabled adult children, mother and father benefits), Part B late enrollment and the special enrollment period, SSI in-kind support and student earnings, and reopening a decision", "Case types added in this update: multiple choice, true or false, fill in the blank, sort, pick all, put in order, connect the pairs and hangman"]],
     ["2.9.0", "2026-12-07", ["186 new cases added to the question pool, written from SSA.gov and POMS sources, and mixed into every answer type: multiple choice, true or false, fill in the blank, sort, pick all, put in order, connect the pairs and hangman", "New cases cover SSI (resources, burial funds, ABLE, deeming, 1619, resource transfers), Title II (spouse, survivor, child, retirement age, earnings test, disability waiting period and retroactivity), Medicare and ESRD, appeals, overpayment waivers, representative payees, taxes on benefits and the Social Security Fairness Act", "Every new case that cites a POMS section was checked: the section exists and its title is shown in the study links. Items that could not be confirmed were left out"]],
     ["2.8.0", "2026-12-06", ["Full fact check against SSA.gov and the POMS: every dollar figure, all 53 POMS section numbers and titles, and the main rules were confirmed. Two fixes: SSI in-kind support no longer counts food (since Sept 30, 2024), and the divorced-spouse answer now explains the 2-year rule clearly", "Report a problem or suggest an idea: a button under every answer, in the run header and in the footer. Choose error in the question, wrong answer, or suggestion; the question on screen is attached automatically", "Admin settings now has a Player reports list with Copy all, per-report delete and Clear all, plus an optional email address to send reports to", "Data check of the question bank against SSA sources: the March 1 onset question now uses March 15 (a first-of-month onset starts the waiting period that month), the spouse answer wording is clearer, and the SSI earned-income cases now take off the $20 general exclusion before the $65 and the one-half", "Survey Says no longer claims its rankings are real survey data"]],
@@ -3109,6 +3111,7 @@
 
   /* ---------- Report a problem / suggest an idea ---------- */
   const REPKEY = "cstrainer.reports.v1";
+  const ISSUE_URL = "https://github.com/stannumman/claims-trainer/issues/new";
   function loadReports() { try { const r = JSON.parse(localStorage.getItem(REPKEY) || "[]"); return Array.isArray(r) ? r : []; } catch (_) { return []; } }
   function saveReports(a) { try { localStorage.setItem(REPKEY, JSON.stringify(a)); } catch (_) {} }
   const escH = (t) => String(t == null ? "" : t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -3170,7 +3173,13 @@
     const r = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 5), type, text, name: el("rptName").value.trim().slice(0, 40), when: new Date().toISOString().slice(0, 16).replace("T", " "), ver: VERSION, ctx: el("rptAttach").checked && !el("rptAttachRow").hidden ? rptCtx : {} };
     const all = loadReports(); all.push(r); saveReports(all);
     closeReport(); play("click"); toast("✅ Thank you. Your report was saved.");
-    if (SET.reportTo) {
+    if (!SET.reportTo) {
+      const x = r.ctx || {}, body = reportText(r).slice(0, 3000);
+      const title = "[" + type + "] " + (x.category ? x.category + ": " : "") + (x.question ? x.question.slice(0, 70) : text.slice(0, 70));
+      const url = ISSUE_URL + "?title=" + encodeURIComponent(title) + "&body=" + encodeURIComponent(body);
+      copyText(reportText(r), "📋 Report copied. A GitHub page is opening so you can submit it.");
+      try { window.open(url, "_blank", "noopener"); } catch (_) {}
+    } else {
       const body = reportText(r), url = "mailto:" + SET.reportTo + "?subject=" + encodeURIComponent("Claims Specialist Trainer report: " + type) + "&body=" + encodeURIComponent(body.slice(0, 1500));
       copyText(body, "📋 Report copied. Your email program should open. If it does not, paste it into an email.");
       try { window.open(url, "_blank"); } catch (_) {}
@@ -3180,7 +3189,7 @@
     const all = loadReports();
     const items = all.slice().reverse().map((r) => `<div class="rptitem"><div class="rh"><b>${escH(r.type)}</b><span>${escH(r.when)} · v${escH(r.ver)}${r.name ? " · " + escH(r.name) : ""}</span></div><pre>${escH(reportText(r))}</pre><button class="reset-link" type="button" data-rdel="${escH(r.id)}">Delete this report</button></div>`).join("");
     return `<div class="adm-sec"><h3>Player reports <small>· ${all.length}</small></h3>
-      <p class="mode-note">Reports are saved in this browser only. To collect them from other players, ask each to open this panel and send you the copied text, or set an email address under Reports above.</p>
+      <p class="mode-note">Every report is saved in the sender\'s own browser and also opens a pre-filled GitHub issue on the claims-trainer repo, where you get an email for each new one. If you set an email address under Reports above, that is used instead.</p>
       ${all.length ? `<div class="adm-actions"><button class="submit" id="rptCopyAll" type="button" style="margin-top:0">Copy all reports</button><button class="next ghost" id="rptClear" type="button" style="margin-top:0">Clear all…</button></div>${items}` : `<p class="mode-note">No reports yet.</p>`}</div>`;
   }
   function wireReports() {
